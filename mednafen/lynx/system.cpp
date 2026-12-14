@@ -218,20 +218,16 @@ void CloseGame(void)
 
 static uint8 *chee;
 
-/* ── Fixed-window frames (lynx_fixed_frames, see link.h) ──────────────────
+/* Fixed-span frames, while the ComLynx port is attached (see link.h).
  *
- * Every retro_run is 16 MHz / fps cycles of this unit's clock, carried to the
- * cycle so nothing drifts, instead of "until the display finishes". Mikey draws
- * into a back buffer that is always armed, and each picture it finishes is
- * copied to the one libretro is shown; a game drawing at 60 Hz under a 75 Hz
- * window simply shows a picture twice now and then. Everything that decides
- * where a window ends is in the savestate, so a restored frame ends where it
- * ended the first time. */
-unsigned lynx_fixed_fps = 75;
+ * Every retro_run is a fixed span of the port's 16 MHz clock instead of "until
+ * the display finishes". Mikey draws into a back buffer that is always armed,
+ * and each picture it finishes is copied to the one libretro is shown; a game
+ * drawing at 60 Hz under a 75 Hz span simply shows a picture twice now and
+ * then. Everything that decides where a span ends is in the savestate, so a
+ * restored frame ends where it ended the first time. */
 static uint32 fixed_back_pixels[160 * 102];
 static MDFN_Surface fixed_back;
-static uint32 fixed_frac;     /* always 0 now; kept so the state layout holds */
-static uint32 fixed_over;     /* cycles the last window ran past its end */
 
 static void FixedBlankUndrawn(MDFN_Surface *s)
 {
@@ -272,18 +268,6 @@ static void FixedArm(EmulateSpecStruct *espec)
 
 static void EmulateFixed(EmulateSpecStruct *espec)
 {
- /* A whole number of cycles, the same every frame: 75.0001 Hz rather than a
-  * carried remainder, because a remainder depends on how many frames a unit
-  * has run and two units switched on apart would then disagree about where
-  * frame N ends. */
- const uint32 fps = lynx_fixed_fps ? lynx_fixed_fps : 75;
- const uint32 budget = 16000000u / fps;
- uint32 left = budget > fixed_over ? budget - fixed_over : 1;
- uint32 ran = 0;
- uint32 prev;
-
- fixed_frac = 0;
-
  lynxie->mMikie->mpSkipFrame = espec->skip;
  /* A picture in progress carries on across the edge; only arm a new one if
   * Mikey is not already drawing into ours (the first frame, or after a load
@@ -296,44 +280,30 @@ static void EmulateFixed(EmulateSpecStruct *espec)
  }
  lynxie->mMikie->startTS = gSystemCycleCount;
 
- left = lynx_link_frame_begin(left, budget);
- prev = gSystemCycleCount;
- while (ran < left)
+ lynx_link_frame_begin();
+ while (lynx_link_frame_running())
  {
-  uint32 step;
-
   if (gSystemCycleCount >= gNextTimerEvent)
    lynxie->mMikie->Update();
   lynxie->mCpu->Update();
 
-  step = gSystemCycleCount - prev;
-  if (step >= 0x40000000u)
-   step -= 0x80000000u;   /* Mikey folded the counter back by 2^31 */
-
   /* A sleeping CPU skips to the next timer event, which can be most of a
-   * line away. Sleep only to the window's edge: the CPU does nothing while
-   * asleep, so a sleep taken in two pieces is the same sleep. */
-  if (gSystemCPUSleep)
+   * line away. It skips no further than the grant or the span's end: the CPU
+   * does nothing while asleep, so a sleep taken in two pieces is the same
+   * sleep. */
+  if (gSystemCPUSleep && gNextTimerEvent > gSystemCycleCount)
   {
-   uint32 remaining = (ran + step < left) ? left - (ran + step) : 0;
    uint32 jump = gNextTimerEvent - gSystemCycleCount;
-   if (gNextTimerEvent > gSystemCycleCount && jump > remaining)
-    gSystemCycleCount += remaining;
-   else
-    gSystemCycleCount = gNextTimerEvent;
-   step = gSystemCycleCount - prev;
-   if (step >= 0x40000000u)
-    step -= 0x80000000u;
+   uint32 room = lynx_link_room();
+   gSystemCycleCount += jump < room ? jump : room;
   }
-  prev = gSystemCycleCount;
-  ran += step;
 
   lynx_link_ran();
 
   if (!lynxie->mMikie->mpDisplayCurrent)
   {
    /* Mikey finished a picture: show it, and start the next one at once, so
-    * the display is never idle at a window's edge. */
+    * the display is never idle at a span's edge. */
    FixedBlankUndrawn(&fixed_back);
    memcpy(espec->surface->pixels, fixed_back_pixels, sizeof(fixed_back_pixels));
    memset(LynxLineDrawn, 0, sizeof(LynxLineDrawn[0]) * 102);
@@ -341,7 +311,6 @@ static void EmulateFixed(EmulateSpecStruct *espec)
    FixedArm(espec);
   }
  }
- fixed_over = ran - left;
  lynx_link_frame_end();
 
  if(espec->SoundBuf)
@@ -377,7 +346,7 @@ void Emulate(EmulateSpecStruct *espec)
 
  MDFNMP_ApplyPeriodicCheats();
 
- if (lynx_fixed_frames)
+ if (lynx_link_attached())
  {
   EmulateFixed(espec);
   return;
@@ -488,13 +457,10 @@ int StateAction(StateMem *sm, int load, int data_only)
  ret &= lynxie->mCpu->StateAction(sm, load, data_only);
 
  {
-  /* Where the current fixed window stands and the picture it is part way
-   * through. Written whatever the mode, so a state's size never depends on
-   * an option. */
+  /* The picture a fixed span is part way through. Written whatever the
+   * mode, so a state's size never depends on one. */
   SFORMAT FixedRegs[] =
   {
-   SFVAR(fixed_frac),
-   SFVAR(fixed_over),
    SFARRAYBN(LynxLineDrawn, 102, "LynxLineDrawn"),
    SFARRAY32N(fixed_back_pixels, 160 * 102, "fixed_back"),
    SFEND

@@ -2,16 +2,16 @@
 # publish it as a release, so retroXR's CoreDownloadManager can fetch it.
 #
 # This fork carries ComLynx: Mikey's UART (mednafen/lynx/link.cpp) joins a link
-# bus the frontend hosts through RETRO_ENVIRONMENT_GET_LINK_INTERFACE
-# (libretro/RetroArch#19454) and speaks `comlynx`, two to eight units on one
+# bus the frontend hosts through RETRO_ENVIRONMENT_GET_LINK_INTERFACE (link
+# interface v1) and speaks `lynx-comlynx`, two to eight units on one
 # open-collector wire. With no bus, or nothing cabled, the UART behaves as the
 # stock core's does, so there is no option to switch it on.
 #
-# It also lets netplay roll a cabled group back as one: lynx_fixed_frames makes
-# every retro_run a constant 213333 cycles so every unit ends frame N on one bus
-# tick, a byte latches only once every peer has run past it rather than
-# whichever thread got there first, and the savestate carries Mikey's receive
-# queue, the screen-DMA position and the whole link.
+# It also lets netplay roll a cabled group back as one: while the port is
+# attached every retro_run is a constant 213333 cycles so every unit ends frame
+# N on one bus tick, every unit merges colliding bytes from the same stamps,
+# and the savestate carries Mikey's receive queue, the screen-DMA position and
+# the whole link.
 #
 #   Windows  mednafen_lynx_libretro.dll.zip          containing mednafen_lynx_libretro.dll
 #   Android  mednafen_lynx_libretro_android.so.zip   containing mednafen_lynx_libretro_android.so
@@ -261,18 +261,18 @@ jobs:
           x86_64. The source for these binaries is this tag.
 
           Over the stock buildbot build this carries ComLynx, spoken as
-          \`comlynx\` over a link bus the frontend hosts: two to eight units
+          \`lynx-comlynx\` over a link bus the frontend hosts: two to eight units
           on one open-collector wire, each byte latched on the tick its stop bit
           leaves the wire, a unit's own byte heard through the same inbox as its
           peers', and overlapping frames merged as the wire would. Uncabled the
           core behaves as stock.
 
-          It also lets netplay roll a cabled group back together. The
-          lynx_fixed_frames option (default off) makes every frame a constant
-          213333 cycles, so every unit ends frame N on one bus tick; a byte
-          latches only once every peer has run past it, so the result no longer
-          depends on thread timing; and the savestate carries Mikey's receive
-          queue, the screen-DMA position and the whole link.
+          It also lets netplay roll a cabled group back together. While the
+          port is attached every frame is a constant 213333 cycles, so every
+          unit ends frame N on one bus tick; every unit merges colliding bytes
+          from the same stamps, so the result does not depend on thread timing;
+          and the savestate carries Mikey's receive queue, the screen-DMA
+          position and the whole link.
           EOF
           if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release create "$TAG" \

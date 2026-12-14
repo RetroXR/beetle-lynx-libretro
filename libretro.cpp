@@ -105,7 +105,7 @@ void retro_init(void)
 void retro_reset(void)
 {
    DoSimpleCommand(MDFN_MSC_RESET);
-   lynx_link_resync();
+   lynx_link_reset();
 }
 
 bool retro_load_game_special(unsigned, const struct retro_game_info *, size_t)
@@ -166,12 +166,6 @@ static void check_variables(void)
       else
          force_60hz = false;
    }
-
-   var.key = "lynx_fixed_frames";
-   var.value = NULL;
-   lynx_fixed_frames = environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value
-      && strcmp(var.value, "enabled") == 0;
-   lynx_fixed_fps = force_60hz ? 60 : 75;
 }
 
 #define MAX_PLAYERS 1
@@ -308,7 +302,7 @@ bool retro_load_game(const struct retro_game_info *info)
    SoundSetup(44100);
    last_sound_rate = 44100;
 
-   lynx_link_start();
+   lynx_link_start(force_60hz ? 60 : 75);
 
    return true;
 }

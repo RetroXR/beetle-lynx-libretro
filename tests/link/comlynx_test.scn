@@ -1,0 +1,30 @@
+# Two Lynxes on ComLynx, each running comlynx_test.o (make_comlynx_test.py):
+# each sends whenever its transmitter is idle and keeps what the wire gave
+# it, so many bytes collide and are heard as one frame. Console 1 holds A,
+# which adds 1 to what it sends: at frame 120 both have heard 0x66, the AND
+# of 0x66 and 0x67 sent together. The state is saved with bytes in flight;
+# then the cable is pulled and plugged back in, and console 1 is reset.
+#
+#   python3 tests/link/make_comlynx_test.py /abs/comlynx_test.o
+#   make -C samples/link/harness proof PROOF=/abs/tests/link/comlynx_test.scn \
+#      BIND='lynx=/abs/mednafen_lynx_libretro.so rom=/abs/comlynx_test.o sys=/abs/dir/with/lynxboot.img'
+system sys
+console 0 core=lynx rom=rom
+console 1 core=lynx rom=rom
+input 1 0 comlynx_test_c1.inp
+0 cable 0:0 1:0
+100 checkpoint early
+120 expect 0 system 512 102
+120 expect 1 system 512 102
+150 save mid
+150 checkpoint in_flight
+200 uncable 0:0
+230 cable 0:0 1:0
+260 reset 1
+300 expect 0 system 512 81
+300 expect 1 system 512 81
+300 expect 0 system 513 181
+300 expect 1 system 513 112
+300 expect 0 system 514 82
+300 expect 1 system 514 37
+320 end
