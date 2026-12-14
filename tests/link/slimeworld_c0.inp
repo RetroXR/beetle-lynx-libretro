@@ -1,0 +1,6 @@
+# frame, joypad mask (hex): A on the title, which takes every console to
+# the adventure, and A to start it
+900 0100
+904 0000
+1000 0100
+1004 0000

@@ -1,0 +1,43 @@
+# Todd's Adventures in Slime World (USA, Europe), three Lynxes on one
+# ComLynx wire. Consoles 1 and 2 are reset at frames 20 and 45, as if each
+# were switched on a little later, so the three are not in lockstep and
+# the title counts 3 PLAYERS. Console 0 presses A on the title, which takes
+# all three to the adventure, and A again to start it; the three Todds
+# land together, and console 2 walks right.
+#
+# At frame 2700 every screen shows console 2's Todd where it walked to,
+# and the expect lines read zero-page bytes the three consoles share: with
+# console 2 standing still they hold 30, 22 and 5 at 0xC0, 0xC3 and 0xC2
+# on every console, so 25, 39 and 22 reached consoles 0 and 1 from console
+# 2's buttons over the wire. Then console 2's cable is pulled and plugged
+# back in, and console 1 is reset.
+#
+#   make -C samples/link/harness proof PROOF=/abs/tests/link/slimeworld.scn \
+#      BIND='lynx=/abs/mednafen_lynx_libretro.so slime=/abs/slimeworld.lnx sys=/abs/dir/with/lynxboot.img'
+system sys
+console 0 core=lynx rom=slime
+console 1 core=lynx rom=slime
+console 2 core=lynx rom=slime
+input 0 0 slimeworld_c0.inp
+input 2 0 slimeworld_c2.inp
+0 cable 0:0 1:0
+0 cable 1:0 2:0
+20 reset 1
+45 reset 2
+900 checkpoint players
+2256 save mid
+2256 checkpoint in_flight
+2700 checkpoint walked
+2700 expect 0 system 192 25
+2700 expect 1 system 192 25
+2700 expect 2 system 192 25
+2700 expect 0 system 195 39
+2700 expect 1 system 195 39
+2700 expect 2 system 195 39
+2700 expect 0 system 194 22
+2700 expect 1 system 194 22
+2700 expect 2 system 194 22
+2750 uncable 2:0
+2800 cable 1:0 2:0
+2850 reset 1
+2950 end
