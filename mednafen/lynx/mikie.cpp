@@ -51,6 +51,10 @@
 #include "mikie.h"
 #include "lynxdef.h"
 
+/* The levels last put into the resampler, saved with it (StateAction). */
+static int last_lsample = 0;
+static int last_rsample = 0;
+
 
 void CMikie::BlowOut(void)
 {
@@ -1683,6 +1687,45 @@ int CMikie::StateAction(StateMem *sm, int load, int data_only)
 	};
 	ret &= MDFNSS_StateAction(sm, load, data_only, MikieUartRx, "MIKR", true);
 
+	// What the resampler holds at a frame edge: its fractional position, the
+	// bass filter's accumulator, the tail of the last frame's impulses and the
+	// levels last put in. Without them the first frame after a load sounds,
+	// and hashes, unlike the one that was saved.
+	{
+		Blip_Buffer *blips[3] = { mikbuf.center(), mikbuf.left(), mikbuf.right() };
+		uint64 blip_offset[3];
+		int32 blip_accum[3];
+		int32 blip_tail[3][blip_buffer_extra_];
+		int32 last_l = last_lsample, last_r = last_rsample;
+		for (unsigned i = 0; i < 3; i++)
+		{
+			blip_offset[i] = blips[i]->offset_;
+			blip_accum[i] = blips[i]->reader_accum_;
+			memcpy(blip_tail[i], blips[i]->buffer_, sizeof(blip_tail[i]));
+		}
+		SFORMAT MikieBlip[] =
+		{
+			SFARRAY64N(blip_offset, 3, "Offset"),
+			SFARRAY32N(blip_accum, 3, "Accum"),
+			SFARRAY32N(&blip_tail[0][0], 3 * blip_buffer_extra_, "Tail"),
+			SFVARN(last_l, "LastL"),
+			SFVARN(last_r, "LastR"),
+			SFEND
+		};
+		ret &= MDFNSS_StateAction(sm, load, data_only, MikieBlip, "MIKB", true);
+		if (load)
+		{
+			for (unsigned i = 0; i < 3; i++)
+			{
+				blips[i]->offset_ = blip_offset[i];
+				blips[i]->reader_accum_ = blip_accum[i];
+				memcpy(blips[i]->buffer_, blip_tail[i], sizeof(blip_tail[i]));
+			}
+			last_lsample = last_l;
+			last_rsample = last_r;
+		}
+	}
+
 	if(load)
 	{
 
@@ -1696,8 +1739,6 @@ void CMikie::CombobulateSound(uint32 teatime)
 {
                                 int cur_lsample = 0;
                                 int cur_rsample = 0;
-                                static int last_lsample = 0;
-                                static int last_rsample = 0;
                                 int x;
 
                                 teatime >>= 2;

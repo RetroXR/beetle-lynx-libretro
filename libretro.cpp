@@ -177,6 +177,7 @@ static void check_variables(void)
 #define MAX_PLAYERS 1
 #define MAX_BUTTONS 9
 static uint8_t input_buf[2];
+static double last_sound_rate;
 
 static bool MDFNI_LoadGame(const uint8_t *data, size_t size)
 {
@@ -303,6 +304,9 @@ bool retro_load_game(const struct retro_game_info *info)
    rotate_screen_last_frame = 0;
 
    check_variables();
+
+   SoundSetup(44100);
+   last_sound_rate = 44100;
 
    lynx_link_start();
 
@@ -442,7 +446,6 @@ static void update_input(void)
 void retro_run(void)
 {
    static int16_t sound_buf[0x10000];
-   static double last_sound_rate;
    EmulateSpecStruct spec = {0};
    bool updated           = false;
 
